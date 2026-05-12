@@ -3,7 +3,7 @@
 
 import { useState, useRef } from "react";
 import { useFinancialStore, GoldDebt } from "@/lib/store";
-import { ArrowLeft, Plus, HandCoins, History as HistoryIcon, TrendingUp, TrendingDown, Trash2, Camera, Copy, Scale, Clock, Info, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Plus, HandCoins, History as HistoryIcon, TrendingUp, TrendingDown, Trash2, Camera, Copy, Scale, Clock, Info, AlertTriangle, X } from "lucide-react";
 import Image from "next/image";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { Button } from "./ui/button";
@@ -123,7 +123,7 @@ export function DebtLedger({ store, onBack }: { store: ReturnType<typeof useFina
       reader.onloadend = () => {
         const base64String = reader.result as string;
         updateDebtPhoto(infoDebt.id, infoDebt.photoSeed, base64String);
-        setInfoDebt({ ...infoDebt, photoDataUrl: base64String });
+        setInfoDebt(prev => prev ? { ...prev, photoDataUrl: base64String } : null);
         toast({ title: "Photo Updated", description: "Profile picture saved successfully." });
       };
       reader.readAsDataURL(file);

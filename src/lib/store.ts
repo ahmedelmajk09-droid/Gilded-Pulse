@@ -43,7 +43,7 @@ export interface FinancialData {
   history: HistoryAction[];
 }
 
-const STORAGE_KEY = 'gilded_pulse_master_v1';
+const STORAGE_KEY = 'gilded_pulse_master_v2';
 
 const DEFAULT_DATA: FinancialData = {
   userName: 'Ahmed',
@@ -81,7 +81,7 @@ export function useFinancialStore() {
     setIsLoaded(true);
   }, []);
 
-  const saveData = useCallback((newData: FinancialData) => {
+  const persist = useCallback((newData: FinancialData) => {
     setData(newData);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(newData));
   }, []);
@@ -103,149 +103,189 @@ export function useFinancialStore() {
       paidAmountGrams: 0,
       paidAmountEGP: 0
     };
-    saveData({ 
-      ...data, 
-      goldDebts: [...data.goldDebts, newDebt],
-      history: [addHistory('debt_add', `Added debt for ${debt.name}`), ...data.history]
+    setData(prev => {
+      const updated = { 
+        ...prev, 
+        goldDebts: [...prev.goldDebts, newDebt],
+        history: [addHistory('debt_add', `Added debt for ${debt.name}`), ...prev.history]
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
     });
   };
 
   const reorderDebts = (newDebts: GoldDebt[]) => {
-    saveData({ ...data, goldDebts: newDebts });
+    setData(prev => {
+      const updated = { ...prev, goldDebts: newDebts };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const updateDebtPhoto = (id: string, seed: string, dataUrl?: string) => {
-    const updatedDebts = data.goldDebts.map(d => 
-      d.id === id ? { ...d, photoSeed: seed, photoDataUrl: dataUrl } : d
-    );
-    saveData({ ...data, goldDebts: updatedDebts });
-  };
-
-  const removeDebtPhoto = (id: string) => {
-    const updatedDebts = data.goldDebts.map(d => 
-      d.id === id ? { ...d, photoDataUrl: undefined } : d
-    );
-    saveData({ ...data, goldDebts: updatedDebts });
+    setData(prev => {
+      const updated = {
+        ...prev,
+        goldDebts: prev.goldDebts.map(d => d.id === id ? { ...d, photoSeed: seed, photoDataUrl: dataUrl } : d)
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const repayDebt = (id: string, amount: number, type: 'grams' | 'egp') => {
-    const target = data.goldDebts.find(d => d.id === id);
-    if (!target) return;
+    setData(prev => {
+      const target = prev.goldDebts.find(d => d.id === id);
+      if (!target) return prev;
 
-    const cashToAdd = type === 'egp' ? amount : amount * data.goldPrice;
-
-    const updatedDebts = data.goldDebts.map(d => {
-      if (d.id === id) {
-        if (d.amountEGP) {
-          return { ...d, paidAmountEGP: d.paidAmountEGP + amount };
-        } else {
-          if (type === 'grams') {
-            return { 
-              ...d, 
-              paidAmountGrams: d.paidAmountGrams + amount,
-              paidAmountEGP: d.paidAmountEGP + (amount * data.goldPrice)
-            };
+      const cashToAdd = type === 'egp' ? amount : amount * prev.goldPrice;
+      const updatedDebts = prev.goldDebts.map(d => {
+        if (d.id === id) {
+          if (d.amountEGP) {
+            return { ...d, paidAmountEGP: d.paidAmountEGP + amount };
           } else {
-            const gramsEquiv = amount / data.goldPrice;
-            return { 
-              ...d, 
-              paidAmountGrams: d.paidAmountGrams + gramsEquiv,
-              paidAmountEGP: d.paidAmountEGP + amount
-            };
+            if (type === 'grams') {
+              return { 
+                ...d, 
+                paidAmountGrams: d.paidAmountGrams + amount,
+                paidAmountEGP: d.paidAmountEGP + (amount * prev.goldPrice)
+              };
+            } else {
+              const gramsEquiv = amount / prev.goldPrice;
+              return { 
+                ...d, 
+                paidAmountGrams: d.paidAmountGrams + gramsEquiv,
+                paidAmountEGP: d.paidAmountEGP + amount
+              };
+            }
           }
         }
-      }
-      return d;
-    }).filter(d => {
-      if (d.amountEGP) return d.paidAmountEGP < d.amountEGP - 0.01;
-      return d.paidAmountGrams < d.amountGrams - 0.001;
-    });
+        return d;
+      }).filter(d => {
+        if (d.amountEGP) return d.paidAmountEGP < d.amountEGP - 0.01;
+        return d.paidAmountGrams < d.amountGrams - 0.001;
+      });
 
-    saveData({ 
-      ...data, 
-      cashBalance: data.cashBalance + cashToAdd,
-      goldDebts: updatedDebts,
-      history: [
-        addHistory('debt_repay', `Received from ${target.name}: ${amount} ${type.toUpperCase()}`, cashToAdd), 
-        ...data.history
-      ]
+      const updated = { 
+        ...prev, 
+        cashBalance: prev.cashBalance + cashToAdd,
+        goldDebts: updatedDebts,
+        history: [
+          addHistory('debt_repay', `Received from ${target.name}: ${amount} ${type.toUpperCase()}`, cashToAdd), 
+          ...prev.history
+        ]
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
     });
   };
 
   const removeDebt = (id: string) => {
-    saveData({ ...data, goldDebts: data.goldDebts.filter(d => d.id !== id) });
+    setData(prev => {
+      const updated = { ...prev, goldDebts: prev.goldDebts.filter(d => d.id !== id) };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const addBill = (bill: Omit<Bill, 'id' | 'isPaid' | 'lastPaidMonth'>) => {
-    const newBill: Bill = {
-      ...bill,
-      id: Math.random().toString(36).substring(2, 11),
-      isPaid: false
-    };
-    saveData({
-      ...data,
-      bills: [...data.bills, newBill],
-      history: [addHistory('bill_add', `New bill added: ${bill.name} (${bill.amount} EGP)`), ...data.history]
+    setData(prev => {
+      const newBill: Bill = { ...bill, id: Math.random().toString(36).substring(2, 11), isPaid: false };
+      const updated = {
+        ...prev,
+        bills: [...prev.bills, newBill],
+        history: [addHistory('bill_add', `New bill added: ${bill.name} (${bill.amount} EGP)`), ...prev.history]
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
     });
   };
 
   const toggleBill = (id: string) => {
-    const bill = data.bills.find(b => b.id === id);
-    if (!bill) return;
-    
-    const newStatus = !bill.isPaid;
-    const now = new Date();
-    const currentMonthStr = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}`;
+    setData(prev => {
+      const bill = prev.bills.find(b => b.id === id);
+      if (!bill) return prev;
+      
+      const newStatus = !bill.isPaid;
+      const now = new Date();
+      const currentMonthStr = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}`;
 
-    saveData({ 
-      ...data, 
-      bills: data.bills.map(b => b.id === id ? { 
-        ...b, 
-        isPaid: newStatus,
-        lastPaidMonth: newStatus ? currentMonthStr : b.lastPaidMonth 
-      } : b),
-      history: [addHistory(newStatus ? 'bill_paid' : 'bill_unpaid', `${newStatus ? 'Paid' : 'Unmarked'} ${bill.name}`), ...data.history]
+      const updated = { 
+        ...prev, 
+        bills: prev.bills.map(b => b.id === id ? { 
+          ...b, 
+          isPaid: newStatus,
+          lastPaidMonth: newStatus ? currentMonthStr : b.lastPaidMonth 
+        } : b),
+        history: [addHistory(newStatus ? 'bill_paid' : 'bill_unpaid', `${newStatus ? 'Paid' : 'Unmarked'} ${bill.name}`), ...prev.history]
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
     });
   };
 
   const removeBill = (id: string) => {
-    saveData({ ...data, bills: data.bills.filter(b => b.id !== id) });
+    setData(prev => {
+      const updated = { ...prev, bills: prev.bills.filter(b => b.id !== id) };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const depositCash = (amount: number, reason: string) => {
-    saveData({
-      ...data,
-      cashBalance: data.cashBalance + amount,
-      history: [addHistory('cash_deposit', reason || `Deposited ${amount.toLocaleString()} EGP`, amount), ...data.history]
+    setData(prev => {
+      const updated = {
+        ...prev,
+        cashBalance: prev.cashBalance + amount,
+        history: [addHistory('cash_deposit', reason || `Deposited ${amount.toLocaleString()} EGP`, amount), ...prev.history]
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
     });
   };
 
   const withdrawCash = (amount: number, reason: string) => {
-    saveData({
-      ...data,
-      cashBalance: Math.max(0, data.cashBalance - amount),
-      history: [addHistory('cash_withdraw', reason || `Withdrew ${amount.toLocaleString()} EGP`, amount), ...data.history]
+    setData(prev => {
+      const updated = {
+        ...prev,
+        cashBalance: Math.max(0, prev.cashBalance - amount),
+        history: [addHistory('cash_withdraw', reason || `Withdrew ${amount.toLocaleString()} EGP`, amount), ...prev.history]
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
     });
   };
 
   const updateCashBalance = (amount: number) => {
-    saveData({
-      ...data,
-      cashBalance: amount,
-      history: [addHistory('balance_update', `Updated total cash to ${amount.toLocaleString()} EGP`, amount), ...data.history]
+    setData(prev => {
+      const updated = {
+        ...prev,
+        cashBalance: amount,
+        history: [addHistory('balance_update', `Updated total cash to ${amount.toLocaleString()} EGP`, amount), ...prev.history]
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
     });
   };
 
   const updateGoldPrice = (price: number) => {
-    saveData({ 
-      ...data, 
-      goldPrice: price,
-      history: [addHistory('gold_price_update', `Updated gold price to ${price.toLocaleString()} EGP`), ...data.history]
+    setData(prev => {
+      const updated = { 
+        ...prev, 
+        goldPrice: price,
+        history: [addHistory('gold_price_update', `Updated gold price to ${price.toLocaleString()} EGP`), ...prev.history]
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
     });
   };
 
   const updateUserName = (name: string) => {
-    saveData({ ...data, userName: name });
+    setData(prev => {
+      const updated = { ...prev, userName: name };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const totalMoneyOutside = data.goldDebts.reduce((acc, d) => {
@@ -281,7 +321,6 @@ export function useFinancialStore() {
     addDebt,
     reorderDebts,
     updateDebtPhoto,
-    removeDebtPhoto,
     repayDebt,
     removeDebt,
     addBill,
